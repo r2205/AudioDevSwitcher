@@ -3,7 +3,7 @@
 A lightweight Windows 11 system-tray app that lets you quickly switch your default audio output and input devices.
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-blue)
-![.NET](https://img.shields.io/badge/.NET-8.0-512BD4)
+![.NET](https://img.shields.io/badge/.NET-10.0-512BD4)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ## Features
@@ -28,8 +28,8 @@ A lightweight Windows 11 system-tray app that lets you quickly switch your defau
 ## Requirements
 
 - Windows 10 (19041) or later / Windows 11
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) to build
-- No additional runtime required if you publish self-contained
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build
+- To run a framework-dependent build, the target machine needs the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0); no additional runtime is required if you publish self-contained
 
 ## Build & Run
 
@@ -41,7 +41,7 @@ dotnet build
 dotnet run --project src/AudioDevSwitcher
 ```
 
-Or open `AudioDevSwitcher.sln` in Visual Studio 2022 and press F5.
+Or open `AudioDevSwitcher.sln` in Visual Studio 2026 (required for .NET 10) and press F5.
 
 ### Publishing a Release Build
 

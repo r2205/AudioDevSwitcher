@@ -30,8 +30,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         Title = AppName;
         VersionLabel.Text = AppVersion;
-        OutputHotkeyHint.Text = $"Cycle: {GlobalHotkeyHelper.CycleOutputGesture}";
-        InputHotkeyHint.Text = $"Cycle: {GlobalHotkeyHelper.CycleInputGesture}";
 
         OutputList.MouseDoubleClick += (_, e) =>
         {
@@ -44,6 +42,19 @@ public partial class MainWindow : Window
             if (GetDoubleClickedDevice(e) is AudioDeviceViewModel device)
                 ViewModel.SetInputDeviceCommand.Execute(device);
         };
+    }
+
+    /// <summary>
+    /// Shows next to each device list which hotkey cycles it, or that the hotkey
+    /// is unavailable. Call after the hotkeys have been registered.
+    /// </summary>
+    public void ShowHotkeyHints(GlobalHotkeyHelper hotkeys)
+    {
+        OutputHotkeyHint.Text = Hint(GlobalHotkeyHelper.CycleOutputGesture, hotkeys.OutputRegistered);
+        InputHotkeyHint.Text = Hint(GlobalHotkeyHelper.CycleInputGesture, hotkeys.InputRegistered);
+
+        static string Hint(string gesture, bool registered) =>
+            registered ? $"Cycle: {gesture}" : $"{gesture} not available (in use by another app?)";
     }
 
     /// <summary>

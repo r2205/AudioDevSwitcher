@@ -16,9 +16,11 @@ A lightweight Windows 11 system-tray app that lets you quickly switch your defau
   - `Ctrl+Alt+Page Up` — cycle output device
   - `Ctrl+Alt+Page Down` — cycle input device
   - Hints for both are shown next to the device lists and in the tray tooltip
+  - If another app already uses one of them, a notification tells you at startup
 - **Real-time updates** — detects when devices are plugged in or removed
 - **Tooltip** shows the current default output device and the hotkeys
 - **Minimize/close to tray** — the app stays running in the background
+- **Single instance** — opening the app again brings up the window of the copy already running
 - **Configurable settings** (persisted to `%APPDATA%\AudioDevSwitcher\settings.json`):
   - Start with Windows (adds a per-user `HKCU\...\Run` entry)
   - Start minimized to tray
@@ -90,6 +92,8 @@ AudioDevSwitcher.sln
 | `AudioDeviceService` | Enumerates devices and switches defaults via Windows Core Audio COM APIs |
 | `TrayIconHelper` | System tray icon — left-click cycles, right-click opens menu |
 | `GlobalHotkeyHelper` | Registers system-wide keyboard shortcuts (`Ctrl+Alt+PgUp`/`PgDn`) |
+| `SingleInstanceGuard` | Keeps a second copy from running and shows the first one's window instead |
+| `SettingsService` | Loads and saves `settings.json`, without overwriting a file it could not read |
 | `MainViewModel` | MVVM view model binding the device lists to the UI |
 | `GenerateIcon` | Generates `app.ico` at build time from a Segoe MDL2 glyph |
 

@@ -30,8 +30,12 @@ public sealed class GlobalHotkeyHelper : IDisposable
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
     private IntPtr _hwnd;
-    private bool _outputRegistered;
-    private bool _inputRegistered;
+
+    /// <summary>Whether the cycle-output hotkey works. False if Windows refused it.</summary>
+    public bool OutputRegistered { get; private set; }
+
+    /// <summary>Whether the cycle-input hotkey works. False if Windows refused it.</summary>
+    public bool InputRegistered { get; private set; }
 
     public event Action? CycleOutputRequested;
     public event Action? CycleInputRequested;
@@ -49,8 +53,8 @@ public sealed class GlobalHotkeyHelper : IDisposable
         // MOD_NOREPEAT: cycling is not idempotent, so keyboard auto-repeat
         // while the chord is held must not fire the hotkey again.
         const int modifiers = MOD_CONTROL | MOD_ALT | MOD_NOREPEAT;
-        _outputRegistered = RegisterHotKey(hwnd, HOTKEY_CYCLE_OUTPUT, modifiers, VK_PRIOR);
-        _inputRegistered = RegisterHotKey(hwnd, HOTKEY_CYCLE_INPUT, modifiers, VK_NEXT);
+        OutputRegistered = RegisterHotKey(hwnd, HOTKEY_CYCLE_OUTPUT, modifiers, VK_PRIOR);
+        InputRegistered = RegisterHotKey(hwnd, HOTKEY_CYCLE_INPUT, modifiers, VK_NEXT);
     }
 
     /// <summary>
@@ -86,16 +90,16 @@ public sealed class GlobalHotkeyHelper : IDisposable
     {
         if (_hwnd == IntPtr.Zero) return;
 
-        if (_outputRegistered)
+        if (OutputRegistered)
         {
             UnregisterHotKey(_hwnd, HOTKEY_CYCLE_OUTPUT);
-            _outputRegistered = false;
+            OutputRegistered = false;
         }
 
-        if (_inputRegistered)
+        if (InputRegistered)
         {
             UnregisterHotKey(_hwnd, HOTKEY_CYCLE_INPUT);
-            _inputRegistered = false;
+            InputRegistered = false;
         }
     }
 }

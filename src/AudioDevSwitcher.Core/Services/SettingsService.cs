@@ -5,57 +5,91 @@ namespace AudioDevSwitcher.Core.Services;
 
 public sealed class SettingsService : ISettingsService
 {
+    private const int ReadAttempts = 4;
+    private const int RetryDelayMs = 100;
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     private readonly string _path;
+    private readonly Func<string, string> _readAllText;
 
-    public AppSettings Settings { get; }
+    // False while Settings holds stand-in defaults because the file exists but
+    // could not be read. Nothing may be written to the file in that state.
+    private bool _loaded;
+
+    public AppSettings Settings { get; private set; }
 
     public SettingsService()
-    {
-        var dir = Path.Combine(
+        : this(Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "AudioDevSwitcher");
-        Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "settings.json");
-
-        Settings = Load();
+            "AudioDevSwitcher",
+            "settings.json"))
+    {
     }
 
-    private AppSettings Load()
+    internal SettingsService(string path, Func<string, string>? readAllText = null)
     {
-        if (!File.Exists(_path))
-            return new AppSettings();
+        _path = path;
+        _readAllText = readAllText ?? File.ReadAllText;
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
 
-        // A transient sharing violation (antivirus/backup/sync briefly locking
-        // the file) must not be mistaken for corruption: the defaults loaded
-        // here become the live Settings object, and the next Save would
-        // persist them over the user's real file. Retry the read before
-        // falling back.
-        for (int attempt = 0; ; attempt++)
+        var settings = TryLoad();
+        _loaded = settings is not null;
+        Settings = settings ?? new AppSettings();
+    }
+
+    public void Update(Action<AppSettings> change)
+    {
+        // Whatever blocked the read at startup has usually gone by now. Pick up
+        // the user's real settings before changing one of them.
+        if (!_loaded && TryLoad() is { } settings)
+        {
+            Settings = settings;
+            _loaded = true;
+        }
+
+        change(Settings);
+
+        if (_loaded)
+            Save();
+    }
+
+    /// <summary>
+    /// Reads the settings file. Returns defaults when there is nothing worth
+    /// keeping (no file, or corrupt content), and null when the file is there
+    /// but could not be read.
+    /// </summary>
+    private AppSettings? TryLoad()
+    {
+        for (int attempt = 1; ; attempt++)
         {
             try
             {
-                var json = File.ReadAllText(_path);
-                return JsonSerializer.Deserialize<AppSettings>(json) ?? new AppSettings();
+                return JsonSerializer.Deserialize<AppSettings>(_readAllText(_path)) ?? new AppSettings();
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // First run. Caught here rather than tested with File.Exists,
+                // which also returns false for a file we may not access.
+                return new AppSettings();
             }
             catch (JsonException)
             {
                 // Genuinely corrupt content — defaults are the right answer.
                 return new AppSettings();
             }
-            catch (IOException) when (attempt < 3)
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Thread.Sleep(100);
-            }
-            catch
-            {
-                return new AppSettings();
+                // Antivirus, backup or sync tools briefly locking the file show
+                // up as either a sharing violation or access denied.
+                if (attempt == ReadAttempts)
+                    return null;
+                Thread.Sleep(RetryDelayMs);
             }
         }
     }
 
-    public void Save()
+    private void Save()
     {
         var json = JsonSerializer.Serialize(Settings, JsonOptions);
 

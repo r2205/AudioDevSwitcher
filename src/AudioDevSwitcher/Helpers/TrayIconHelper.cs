@@ -8,6 +8,7 @@ using AudioDevSwitcher.Core.Models;
 using AudioDevSwitcher.Core.Services;
 using CommunityToolkit.Mvvm.Input;
 using H.NotifyIcon;
+using H.NotifyIcon.Core;
 
 namespace AudioDevSwitcher.Helpers;
 
@@ -22,16 +23,20 @@ public sealed class TrayIconHelper : IDisposable
 
     private readonly IAudioDeviceService _audioService;
     private readonly Window _mainWindow;
-    private readonly ISettingsService _settingsService;
+    private readonly GlobalHotkeyHelper _hotkeys;
     private TaskbarIcon? _trayIcon;
     private Icon? _icon;
     private IntPtr _iconHandle;
 
-    public TrayIconHelper(IAudioDeviceService audioService, Window mainWindow, ISettingsService settingsService)
+    /// <summary>Raised when the user left-clicks the tray icon.</summary>
+    public event Action? CycleOutputRequested;
+
+    /// <param name="hotkeys">Must already have had <see cref="GlobalHotkeyHelper.Register"/> called.</param>
+    public TrayIconHelper(IAudioDeviceService audioService, Window mainWindow, GlobalHotkeyHelper hotkeys)
     {
         _audioService = audioService;
         _mainWindow = mainWindow;
-        _settingsService = settingsService;
+        _hotkeys = hotkeys;
     }
 
     public void Initialize()
@@ -54,7 +59,7 @@ public sealed class TrayIconHelper : IDisposable
             ToolTipText = MainWindow.AppName,
             Icon = _icon,
             ContextMenu = contextMenu,
-            LeftClickCommand = new RelayCommand(OnTrayLeftClick),
+            LeftClickCommand = new RelayCommand(() => CycleOutputRequested?.Invoke()),
             DoubleClickCommand = new RelayCommand(ShowWindow),
         };
 
@@ -65,9 +70,37 @@ public sealed class TrayIconHelper : IDisposable
         _audioService.DefaultDeviceChanged += (_, _) =>
             Application.Current?.Dispatcher.BeginInvoke(() => UpdateTooltip());
         UpdateTooltip();
+
+        WarnAboutFailedHotkeys();
     }
 
-    private void ShowWindow()
+    /// <summary>
+    /// Pops up a notification naming any hotkey that could not be registered.
+    /// Not a message box: the app often starts hidden at login.
+    /// </summary>
+    private void WarnAboutFailedHotkeys()
+    {
+        var failed = new List<string>();
+        if (!_hotkeys.OutputRegistered) failed.Add(GlobalHotkeyHelper.CycleOutputGesture);
+        if (!_hotkeys.InputRegistered) failed.Add(GlobalHotkeyHelper.CycleInputGesture);
+        if (failed.Count == 0) return;
+
+        try
+        {
+            _trayIcon?.ShowNotification(
+                "Hotkey not available",
+                $"Could not set up {string.Join(" or ", failed)}. Another app is probably using it. " +
+                "You can still switch devices from the tray icon or the window.",
+                NotificationIcon.Warning);
+        }
+        catch (InvalidOperationException)
+        {
+            // Windows refused the notification (e.g. the shell is busy at login).
+            // The window still shows which hotkey is unavailable.
+        }
+    }
+
+    public void ShowWindow()
     {
         _mainWindow.Show();
 
@@ -79,40 +112,20 @@ public sealed class TrayIconHelper : IDisposable
         _mainWindow.Activate();
     }
 
-    private void OnTrayLeftClick()
+    private void UpdateTooltip()
     {
-        AudioDevice? next;
-        try
-        {
-            next = _audioService.CycleDevice(AudioDeviceType.Output);
-        }
-        catch (COMException)
-        {
-            // A device vanished mid-cycle; the next click retries.
-            return;
-        }
+        if (_trayIcon is null) return;
 
-        if (next is not null)
-        {
-            UpdateTooltip(next.Name);
-            if (_settingsService.Settings.PlayConfirmationTone)
-                ConfirmationTonePlayer.PlayAsync();
-        }
-    }
+        var defaultDevice = _audioService.GetDefaultDevice(AudioDeviceType.Output);
+        var text = $"{MainWindow.AppName}\nOutput: {defaultDevice?.Name ?? "No device"}";
 
-    private void UpdateTooltip(string? deviceName = null)
-    {
-        if (deviceName is null)
-        {
-            var defaultDevice = _audioService.GetDefaultDevice(AudioDeviceType.Output);
-            deviceName = defaultDevice?.Name ?? "No device";
-        }
+        // Only advertise hotkeys that work.
+        if (_hotkeys.OutputRegistered)
+            text += $"\n{GlobalHotkeyHelper.CycleOutputGesture}: next output";
+        if (_hotkeys.InputRegistered)
+            text += $"\n{GlobalHotkeyHelper.CycleInputGesture}: next input";
 
-        if (_trayIcon is not null)
-            _trayIcon.ToolTipText =
-                $"{MainWindow.AppName}\nOutput: {deviceName}\n" +
-                $"{GlobalHotkeyHelper.CycleOutputGesture}: next output\n" +
-                $"{GlobalHotkeyHelper.CycleInputGesture}: next input";
+        _trayIcon.ToolTipText = text;
     }
 
     /// <summary>

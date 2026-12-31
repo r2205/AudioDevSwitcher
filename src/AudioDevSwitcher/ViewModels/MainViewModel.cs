@@ -43,6 +43,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         RefreshDevices();
 
+        ShowCurrentSettings();
+    }
+
+    private void ShowCurrentSettings()
+    {
         _suppressSettingsPersist = true;
         StartWithWindows = WindowsStartupHelper.IsEnabled();
         StartMinimized = _settingsService.Settings.StartMinimized;
@@ -50,26 +55,32 @@ public sealed partial class MainViewModel : ObservableObject
         _suppressSettingsPersist = false;
     }
 
+    private void UpdateSettings(Action<AppSettings> change)
+    {
+        _settingsService.Update(change);
+
+        // Update may have recovered settings that were unreadable at startup,
+        // so the other checkboxes can be out of date.
+        ShowCurrentSettings();
+    }
+
     partial void OnStartWithWindowsChanged(bool value)
     {
         if (_suppressSettingsPersist) return;
         WindowsStartupHelper.SetEnabled(value);
-        _settingsService.Settings.StartWithWindows = value;
-        _settingsService.Save();
+        UpdateSettings(s => s.StartWithWindows = value);
     }
 
     partial void OnStartMinimizedChanged(bool value)
     {
         if (_suppressSettingsPersist) return;
-        _settingsService.Settings.StartMinimized = value;
-        _settingsService.Save();
+        UpdateSettings(s => s.StartMinimized = value);
     }
 
     partial void OnPlayConfirmationToneChanged(bool value)
     {
         if (_suppressSettingsPersist) return;
-        _settingsService.Settings.PlayConfirmationTone = value;
-        _settingsService.Save();
+        UpdateSettings(s => s.PlayConfirmationTone = value);
     }
 
     [RelayCommand]
@@ -77,7 +88,8 @@ public sealed partial class MainViewModel : ObservableObject
     {
         if (!TrySetDefault(device.Id)) return;
         MarkDefault(OutputDevices, device.Id);
-        PlayToneIfEnabled();
+        if (PlayConfirmationTone)
+            ConfirmationTonePlayer.PlayAsync();
     }
 
     [RelayCommand]
@@ -87,26 +99,7 @@ public sealed partial class MainViewModel : ObservableObject
         MarkDefault(InputDevices, device.Id);
     }
 
-    [RelayCommand]
-    private void CycleOutputDevice()
-    {
-        var next = TryCycle(AudioDeviceType.Output);
-        if (next is not null)
-        {
-            MarkDefault(OutputDevices, next.Id);
-            PlayToneIfEnabled();
-        }
-    }
-
-    [RelayCommand]
-    private void CycleInputDevice()
-    {
-        var next = TryCycle(AudioDeviceType.Input);
-        if (next is not null)
-            MarkDefault(InputDevices, next.Id);
-    }
-
-    // COM failures on these paths are ordinary races — the targeted device was
+    // COM failures here are ordinary races — the targeted device was
     // unplugged or powered off after the list was built. Recover by
     // re-enumerating instead of letting the exception kill the app.
 
@@ -121,19 +114,6 @@ public sealed partial class MainViewModel : ObservableObject
         {
             RefreshDevices();
             return false;
-        }
-    }
-
-    private AudioDevice? TryCycle(AudioDeviceType type)
-    {
-        try
-        {
-            return _audioService.CycleDevice(type);
-        }
-        catch (COMException)
-        {
-            RefreshDevices();
-            return null;
         }
     }
 
@@ -155,12 +135,6 @@ public sealed partial class MainViewModel : ObservableObject
         SelectedInputDevice =
             InputDevices.FirstOrDefault(d => string.Equals(d.Id, prevInputId, StringComparison.OrdinalIgnoreCase))
             ?? InputDevices.FirstOrDefault(d => d.IsDefault);
-    }
-
-    private void PlayToneIfEnabled()
-    {
-        if (PlayConfirmationTone)
-            ConfirmationTonePlayer.PlayAsync();
     }
 
     private void LoadDevices(AudioDeviceType type, ObservableCollection<AudioDeviceViewModel> target)
